@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة الأدمن · GRoup #nox 404</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07030a;--card:#12060b;--red:#e0121f;--hot:#ff3a48;--ink:#f6ecec;--dim:#b3898e;--line:#ff2a3a38}
+*{box-sizing:border-box;margin:0;padding:0}[hidden]{display:none!important}
+body{font-family:Cairo,sans-serif;background:radial-gradient(circle at 80% -10%,#5a0a14,transparent 45%),var(--bg);color:var(--ink);min-height:100vh;padding:20px;line-height:1.7}
+.wrap{max-width:900px;margin:auto;display:flex;flex-direction:column;gap:18px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}h1{font-size:1.4rem;font-weight:900}h1 span{color:var(--hot)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:12px}
+h2{font-size:1.1rem;color:var(--hot)}
+input,textarea{width:100%;background:#000;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:11px;font:inherit}
+textarea{resize:vertical}
+.btn{font:900 .95rem Cairo,sans-serif;color:#fff;background:linear-gradient(#f0202e,#8d0711);border:1px solid #ff5a66;border-radius:12px;padding:11px 22px;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:wait}.ghost{background:none;border-color:var(--line);color:var(--dim)}.danger{background:none;border-color:#ff3a4866;color:var(--hot)}
+.drop{display:flex;flex-direction:column;align-items:center;gap:4px;padding:24px;border:2px dashed var(--red);border-radius:16px;text-align:center;cursor:pointer;font-weight:700;overflow-wrap:anywhere}
+.drop.over{background:#e0121f22}.drop small{color:var(--dim);font-weight:400}.drop input{display:none}.drop.sm{padding:10px}
+.bar{height:8px;border-radius:8px;background:#000;overflow:hidden}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--hot));transition:width .15s}
+.msg{color:var(--dim);font-size:.9rem;min-height:1.4em}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tool{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:14px;flex-wrap:wrap}
+.thumb{width:84px;height:56px;border-radius:10px;object-fit:cover;background:linear-gradient(135deg,#a50c18,#1a0306);display:grid;place-items:center;font-weight:900;font-size:1.4rem;flex:none}
+.info{flex:1;min-width:180px;overflow-wrap:anywhere}.info b{font-size:1.05rem}.info p{color:var(--dim);font-size:.9rem;white-space:pre-line}.info small{color:var(--dim);display:block;direction:ltr;text-align:start}
+.acts{display:flex;gap:8px}.acts .btn{padding:7px 14px;font-size:.85rem}
+.edit{width:100%;display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px dashed var(--line)}.edit label{color:var(--dim);font-size:.9rem}
+@media(max-width:600px){.row{grid-template-columns:1fr}}
+</style></head><body>
+<div class="wrap">
+<header><h1>لوحة الأدمن <span>GRoup #nox 404</span></h1><span id="st" class="msg"></span><button class="btn ghost" id="out" hidden>فصل الاتصال</button></header>
+<section class="card" id="login"><h2>الاتصال بالموقع</h2>
+<input id="url" dir="ltr" placeholder="https://your-site.pages.dev">
+<input id="key" dir="ltr" type="password" placeholder="مفتاح الأدمن (ADMIN_KEY)">
+<button class="btn" id="go">اتصال</button><p class="msg" id="lmsg" role="status"></p></section>
+<div id="app" hidden>
+<section class="card"><h2>نقل أداة جديدة للموقع</h2>
+<label class="drop" id="dz"><b id="dzt">اسحب ملف الأداة هنا أو اضغط للاختيار</b><small>من جهازك</small><input id="f" type="file"></label>
+<div class="row"><input id="n" placeholder="اسم الأداة"><label class="drop sm"><span id="it">صورة الأداة (اختياري)</span><input id="i" type="file" accept="image/*"></label></div>
+<textarea id="d" rows="3" placeholder="البايو"></textarea>
+<div class="bar"><i id="pg"></i></div>
+<button class="btn" id="up">انقل للموقع</button><p class="msg" id="umsg" role="status"></p></section>
+<section class="card"><h2>الأدوات في الموقع</h2><div id="list" style="display:flex;flex-direction:column;gap:12px"></div></section>
+</div></div>
+<script>
+const $ = id => document.getElementById(id);
+const store = { get: k => { try { return localStorage[k] || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage[k] = v; } catch {} } };
+const DZT = 'اسحب ملف الأداة هنا أو اضغط للاختيار', IT = 'صورة الأداة (اختياري)';
+let site = '', key = '', tools = [];
+$('url').value = store.get('url') || ''; $('key').value = store.get('key');
+const H = () => ({ Authorization: 'Bearer ' + key });
+const say = (el, t) => { el.textContent = t; };
+async function api(path, opt = {}) {
+  const r = await fetch(site + '/api' + path, { ...opt, headers: H() });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Error(j.error || r.status);
+  return j;
+}
+function send(method, path, fd, onp) {   // رفع مع شريط تقدم
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest(); x.open(method, site + '/api' + path);
+    x.setRequestHeader('Authorization', 'Bearer ' + key);
+    if (onp) x.upload.onprogress = e => e.lengthComputable && onp(e.loaded / e.total);
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status < 300 ? ok(j) : no(Error(j.error || x.status)); };
+    x.onerror = () => no(Error('انقطع الاتصال بالموقع'));
+    x.send(fd);
+  });
+}
+const el = (tag, cls, text, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; if (parent) parent.append(e); return e; };
+async function refresh() { tools = await api('/tools'); render(); }
+async function ping() {   // حالة الموقع: شغال أو ناقص إعداد
+  try {
+    const h = await (await fetch(site + '/api/health')).json(), good = h.files && h.key;
+    $('st').textContent = good ? '● متصل والموقع شغال' : '● متصل لكن ناقص إعداد (' + (h.files ? '' : 'R2 ') + (h.key ? '' : 'ADMIN_KEY') + ')';
+    $('st').style.color = good ? '#3ddc84' : '#ffb020';
+  } catch { $('st').textContent = '● مو متصل'; $('st').style.color = '#ff3a48'; }
+}
+
+async function connect() {
+  site = $('url').value.trim().replace(/\/+$/, ''); if (!/^https?:\/\//i.test(site)) site = 'https://' + site;
+  key = $('key').value.trim(); say($('lmsg'), 'لحظة...');
+  try {
+    await api('/admin/check'); await refresh(); ping(); setInterval(ping, 30000); store.set('url', site); store.set('key', key);
+    $('login').hidden = true; $('app').hidden = false; $('out').hidden = false;
+  } catch (e) { say($('lmsg'), 'ما انربط: ' + (e.message === 'Failed to fetch' ? 'تأكد من رابط الموقع وإن الموقع شغال' : e.message)); }
+}
+$('go').onclick = connect;
+$('out').onclick = () => { store.set('key', ''); location.reload(); };
+if ($('key').value) connect();
+
+$('f').onchange = () => { const f = $('f').files[0]; $('dzt').textContent = f ? f.name : DZT; if (f && !$('n').value) $('n').value = f.name.replace(/\.[^.]+$/, ''); };
+$('i').onchange = () => { $('it').textContent = $('i').files[0]?.name || IT; };
+const dz = $('dz');
+['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, () => dz.classList.remove('over')));
+dz.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) { $('f').files = e.dataTransfer.files; $('f').onchange(); } });
+
+$('up').onclick = async () => {
+  const f = $('f').files[0]; if (!f) return say($('umsg'), 'اختر ملف الأداة أول');
+  const fd = new FormData(); fd.append('file', f); fd.append('name', $('n').value); fd.append('desc', $('d').value);
+  if ($('i').files[0]) fd.append('img', $('i').files[0]);
+  $('up').disabled = true; say($('umsg'), 'جاري النقل للموقع...');
+  try {
+    await send('POST', '/admin/tools', fd, p => { $('pg').style.width = (p * 100) + '%'; });
+    $('f').value = ''; $('i').value = ''; $('n').value = ''; $('d').value = ''; $('dzt').textContent = DZT; $('it').textContent = IT;
+    await refresh(); say($('umsg'), 'انتقلت الأداة للموقع');
+  } catch (e) { say($('umsg'), 'ما انتقلت: ' + e.message); }
+  $('up').disabled = false; setTimeout(() => { $('pg').style.width = 0; }, 800);
+};
+
+function render() {
+  const L = $('list'); L.textContent = tools.length ? '' : 'ما فيه أدوات للحين.';
+  for (const t of tools) {
+    const row = el('div', 'tool', '', L);
+    if (t.img) {
+      const im = el('img', 'thumb', '', row); im.alt = '';
+      im.src = site + '/api/img/' + t.id;
+    } else el('div', 'thumb', (t.name || '?')[0], row);
+    const info = el('div', 'info', '', row); el('b', '', t.name, info); el('p', '', t.desc, info); el('small', '', t.file, info);
+    const acts = el('div', 'acts', '', row);
+    el('button', 'btn ghost', 'تعديل', acts).onclick = () => editor(t, row);
+    el('button', 'btn danger', 'حذف', acts).onclick = async () => {
+      if (!confirm('تحذف «' + t.name + '» من الموقع؟')) return;
+      try { await api('/admin/tools/' + t.id, { method: 'DELETE' }); await refresh(); } catch (e) { alert(e.message); }
+    };
+  }
+}
+function editor(t, row) {
+  const old = row.querySelector('.edit'); if (old) return old.remove();
+  const f = el('div', 'edit', '', row);
+  const n = el('input', '', '', f); n.value = t.name;
+  const d = el('textarea', '', '', f); d.rows = 3; d.value = t.desc || '';
+  const file = (text, accept) => { const l = el('label', '', text + ': ', f); const i = el('input', '', '', l); i.type = 'file'; if (accept) i.accept = accept; return i; };
+  const ni = file('صورة جديدة', 'image/*'), nf = file('ملف جديد (يستبدل القديم)');
+  let rm = null;
+  if (t.img) { const l = el('label', '', 'حذف الصورة الحالية ', f); rm = el('input', '', '', l); rm.type = 'checkbox'; rm.style.width = 'auto'; }
+  const m = el('p', 'msg', '', f), save = el('button', 'btn', 'حفظ', f);
+  save.onclick = async () => {
+    const fd = new FormData(); fd.append('name', n.value); fd.append('desc', d.value);
+    if (ni.files[0]) fd.append('img', ni.files[0]);
+    if (nf.files[0]) fd.append('file', nf.files[0]);
+    if (rm && rm.checked) fd.append('removeImg', '1');
+    save.disabled = true; m.textContent = 'لحظة...';
+    try { await send('PUT', '/admin/tools/' + t.id, fd, p => { m.textContent = 'رفع ' + Math.round(p * 100) + '%'; }); await refresh(); }
+    catch (e) { m.textContent = e.message; save.disabled = false; }
+  };
+}
+</script></body></html>
